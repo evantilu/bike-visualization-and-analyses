@@ -1,6 +1,6 @@
 // Single-ride map, segment selector and synchronized raw-sample charts.
-import { observedWork, sampleExtrema } from './training-metrics.js?v=2.0.13';
-import { buildTrainingSections, loadTrainingThresholds } from './training-view.js?v=2.0.14';
+import { observedWork, sampleExtrema } from './training-metrics.js?v=2.0.15';
+import { buildTrainingSections, loadTrainingThresholds } from './training-view.js?v=2.0.15';
 import { mountMapInset } from './map-inset.js?v=2.0.7';
 import { PanelChart } from './charts.js?v=2.0.7';
 import { makeMap, canvasOverlay, laneScreen, drawLane, kmMarkers, dot, badge, fitTo } from './maps.js?v=2.0.7';

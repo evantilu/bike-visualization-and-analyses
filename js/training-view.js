@@ -1,10 +1,10 @@
 import { PanelChart } from './charts.js?v=2.0.14';
 import { el, fmtTime, tok } from './theme.js?v=2.0.7';
-import { bestPowerCurve, elapsedInZones, POWER_LIMITS, HEART_LIMITS } from './training-metrics.js?v=2.0.13';
+import { bestPowerCurve, elapsedInZones, wahooPowerLimits, HEART_LIMITS } from './training-metrics.js?v=2.0.15';
 
 const DURATIONS = [1, 5, 10, 15, 20, 30, 45, 60, 90, 120, 180, 240, 300, 360, 480, 600, 720, 900, 1200, 1800, 2700, 3600, 5400, 7200];
 const AXIS_DURATIONS = [1, 5, 10, 30, 60, 120, 300, 600, 1200, 1800, 3600, 7200];
-const powerNames = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6'];
+const powerNames = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5', 'Z6', 'Z7'];
 const heartNames = ['Z1', 'Z2', 'Z3', 'Z4', 'Z5a', 'Z5b', 'Z5c'];
 const valid = value => Number.isFinite(value) && value > 0;
 const SETTINGS_KEY = 'bva.thresholds.v1';
@@ -39,7 +39,8 @@ export function buildTrainingSections(host, ride, thresholds, onThresholdChange,
     if (!selected) return;
     zonesScope.textContent = `${selected.name} · 各區間按有效取樣時間計算，百分比以該感測器有資料的時間為分母。`;
     const groups = [
-      { title: '功率區間', values: power, threshold: thresholds.ftp, limits: POWER_LIMITS, names: powerNames, unit: 'W', field: 'FTP', inclusive: true },
+      { title: '功率區間', values: power, threshold: thresholds.ftp, limits: wahooPowerLimits(thresholds.ftp),
+        names: powerNames, unit: 'W', field: 'FTP', inclusive: true },
       { title: '心率區間', values: heart, threshold: thresholds.lthr, limits: HEART_LIMITS, names: heartNames, unit: 'bpm', field: 'LTHR', inclusive: false },
     ];
     zones.replaceChildren(...groups.map(group => {
@@ -60,12 +61,11 @@ export function buildTrainingSections(host, ride, thresholds, onThresholdChange,
       const boundaries = group.limits.map(limit => group.inclusive
         ? Math.floor(limit * group.threshold + 1e-9) + 1 : Math.ceil(limit * group.threshold - 1e-9));
       card.append(...group.names.map((name, i) => {
-        const min = boundaries[i - 1], next = boundaries[i];
+        const min = i === 0 && group.inclusive ? 0 : boundaries[i - 1], next = boundaries[i];
         const range = min == null ? `<${next}` : next == null ? `≥${min}`
           : min >= next ? '—' : `${min}–${next - 1}`;
         const percent = times[i] / total * 100;
-        const color = i + (group.names.length === 6 && i >= 3 ? 1 : 0);
-        return el('div', { class: `zone-row zone-color-${color}` },
+        return el('div', { class: `zone-row zone-color-${i}` },
           el('div', { class: 'zone-label' }, el('b', {}, name), el('span', {}, range === '—' ? range : `${range} ${group.unit}`)),
           el('span', { class: 'zone-value' }, fmtTime(times[i]), el('small', {}, `${percent.toFixed(1)}%`)),
           el('span', { class: 'zone-track', 'aria-hidden': 'true' }, el('i', { style: `width:${percent}%` })));

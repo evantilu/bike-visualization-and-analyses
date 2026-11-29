@@ -2,7 +2,7 @@
 import { parseGPX } from './gpx.js?v=2.0.7';
 import { prepareRide } from './ride.js?v=2.0.11';
 import { compareRides } from './compare.js?v=2.0.7';
-import { buildSingle } from './single.js?v=2.0.14';
+import { buildSingle } from './single.js?v=2.0.15';
 import { buildCompare } from './comparison.js?v=2.0.14';
 import { fmtTime, fmtDate, el } from './theme.js?v=2.0.7';
 import { interp } from './util.js?v=2.0.7';

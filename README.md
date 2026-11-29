@@ -1,6 +1,6 @@
 # 騎乘分析 2.0
 
-**[開啟騎乘分析](https://evantilu.github.io/bike-visualization-and-analyses/?v=2.0.14)** · **[下載示範 FIT](https://evantilu.github.io/bike-visualization-and-analyses/docs/demo/sample-ride.fit)**
+**[開啟騎乘分析](https://evantilu.github.io/bike-visualization-and-analyses/?v=2.0.15)** · **[下載示範 FIT](https://evantilu.github.io/bike-visualization-and-analyses/docs/demo/sample-ride.fit)**
 
 匯入碼錶的 **FIT** 或 Strava 的 **GPX**，在同一畫面對照路線、速度、功率和心率。可以查看單趟的 Lap，也可以把兩趟騎乘沿同一路線對齊，找出在哪裡拉開差距。活動檔在瀏覽器內分析，無需登入。
 
@@ -36,7 +36,7 @@
 ## 訓練數據
 
 - **最佳功率曲線**。呈現所選區間內各持續時間的最高平均功率，並用虛線標示 FTP。跨暫停或大幅缺測的區間不計。點選時長可回到地圖查看最佳區段。
-- **功率與心率區間**。分別使用 Coggan 的 FTP 功率區間 Z1–Z6 與 Friel 的單車 LTHR 心率區間。各區間的時間和百分比以有讀值的有效時間計算。
+- **功率與心率區間**。功率採 Wahoo 參考設定的七區分界，以 230 W 的分界為基準依 FTP 比例換算。心率使用 Friel 的單車 LTHR 區間。各區間的時間和百分比以有讀值的有效時間計算。
 - **預設值**。FTP 230 W、LTHR 170 bpm、體重 68.5 kg。可手動調整並保存在瀏覽器。體重優先採用該趟手動設定，其次採用 FIT 體重欄位。
 
 ## 浮動局部地圖

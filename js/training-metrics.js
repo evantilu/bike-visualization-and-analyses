@@ -1,6 +1,9 @@
 import { lastLE } from './util.js?v=2.0.7';
 
-export const POWER_LIMITS = [0.55, 0.75, 0.90, 1.05, 1.20];
+const WAHOO_REFERENCE_FTP = 230;
+const WAHOO_REFERENCE_UPPER_WATTS = [127, 161, 209, 244, 318, 536];
+export const wahooPowerLimits = ftp => WAHOO_REFERENCE_UPPER_WATTS.map(watts =>
+  Math.round(watts * ftp / WAHOO_REFERENCE_FTP) / ftp);
 export const HEART_LIMITS = [0.81, 0.90, 0.94, 1.00, 1.03, 1.07];
 
 // Power and heart rate samples are held up to the next sample, within the recording gap limit.
