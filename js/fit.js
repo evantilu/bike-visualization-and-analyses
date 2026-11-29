@@ -1,5 +1,6 @@
 // Decode FIT locally. Keep all timestamped records, including samples without GPS.
 import FitParser from './vendor/fit-file-parser.js?v=2.0.7';
+import { validRiderWeight } from './rider-weight.js?v=2.0.11';
 
 const timestamp = (value) => value instanceof Date ? value.getTime() : NaN;
 const speed = (value) => Number.isFinite(value) ? value * 3.6 : undefined;
@@ -67,5 +68,7 @@ export async function parseFIT(bytes) {
   const laps = (data.laps ?? []).map(summary)
     .filter(l => Number.isFinite(l.start) && l.end > l.start && within(l.start) && within(l.end))
     .sort((a, b) => a.start - b.start);
-  return { format: 'FIT', points, laps, session, timerIntervals: timerIntervals(data.events ?? [], session) };
+  const weights = new Set((data.messages?.user_profile ?? []).map(profile => profile.weight).filter(validRiderWeight));
+  const riderWeight = weights.size === 1 ? [...weights][0] : undefined;
+  return { format: 'FIT', points, laps, session, riderWeight, timerIntervals: timerIntervals(data.events ?? [], session) };
 }

@@ -6,6 +6,7 @@ import { SENSORS, activeSeconds, sensorMeans, hasSensor, normalizedPower } from 
 import { interp, lastLE } from './util.js?v=2.0.7';
 import { elevationGain, inWindows } from './ride.js?v=2.0.7';
 import { el, fmtTime, tok, speedColor, SPEED_RAMP_STOPS } from './theme.js?v=2.0.7';
+import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.11';
 
 const LAP_COLORS = ['#086b91', '#ad451c', '#7750a4', '#127153', '#a22f68', '#786017', '#3c59ae', '#495f63'];
 const rounded = (v, unit, digits = 0) => Number.isFinite(v) ? `${v.toFixed(digits)} ${unit}` : '—';
@@ -60,6 +61,13 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
   const sensorKeys = Object.keys(SENSORS).filter(key => key !== 'temp' && hasSensor(ride, key));
   const showNP = sensorKeys.includes('power') || [whole, ...laps].some(part =>
     Number.isFinite(part.device?.normalizedPower));
+  const weight = showNP ? riderWeightControl(ride, () => {
+    drawMetrics();
+    drawTable();
+    if (cursor != null) showSample(+range.value);
+    chart?.draw();
+  }) : null;
+  const watts = value => formatMeasuredPower(value, weight?.kg);
   const segmentMetrics = new Map();
   const readSegment = (part) => {
     if (segmentMetrics.has(part)) return segmentMetrics.get(part);
@@ -88,13 +96,13 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
       }
     }
     const np = showNP ? part.device?.normalizedPower ?? normalizedPower(samples, part.a, part.b) : undefined;
-    const powers = showNP ? [rounded(np, 'W')] : [];
+    const averagePower = part.device?.power ?? measured.power;
     const values = [
       rounded(length / 1000, 'km', 2), fmtTime(timer), fmtTime(part.b - part.a),
       rounded(avgSpeed, 'km/h', 1), Number.isFinite(grade) ? `${grade > 0 ? '+' : ''}${grade.toFixed(1)}%` : '—',
       rounded(ascent, 'm'),
-      ...sensorKeys.filter(key => key === 'power').map(key => rounded(part.device?.[key] ?? measured[key], 'W')),
-      ...powers,
+      ...(sensorKeys.includes('power') ? [averagePower] : []),
+      ...(showNP ? [np] : []),
       ...sensorKeys.filter(key => key !== 'power').map(key => rounded(part.device?.[key] ?? measured[key], SENSORS[key].unit)),
     ];
     const metrics = { values, shortNP: Number.isFinite(np) && timer < 600 };
@@ -133,7 +141,8 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     ['距離', i => rounded(distance[i] / 1000, 'km', 2)],
     ['速度', i => rounded(speed[i], 'km/h', 1)],
     ...sensorKeys.filter(key => samples.sensors[key]).map(key =>
-      [SENSORS[key].name, i => rounded(samples.sensors[key][i], SENSORS[key].unit)]),
+      [SENSORS[key].name, i => key === 'power' ? watts(samples.sensors.power[i])
+        : rounded(samples.sensors[key][i], SENSORS[key].unit)]),
     ...(hasAltitude ? [['海拔', i => rounded(altitude[i], 'm')]] : []),
     ...(hasTemperature ? [['溫度', i => rounded(samples.sensors.temp[i], '°C')]] : []),
   ];
@@ -147,7 +156,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     el('div', { class: 'ride-toolbar noprint' }, modeBar, axisBar,
       hasTemperature ? el('label', { class: 'chk ride-temperature' }, temperature, '溫度曲線') : null,
       el('label', { class: 'chk' }, detailToggle, '局部地圖')),
-    lapBar, metricBar,
+    lapBar, weight?.element, metricBar,
     el('div', { class: 'ride-stage' },
       el('div', { class: 'ride-map-pane' }, mapGroup,
         el('div', { class: 'ride-map-meta' }, legend,
@@ -165,6 +174,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
   const labels = ['距離', '計時', '經過', '平均時速', '平均坡度', '累計爬升',
     ...(sensorKeys.includes('power') ? ['平均功率'] : []), ...(showNP ? ['NP'] : []),
     ...sensorKeys.filter(key => key !== 'power').map(key => `平均${SENSORS[key].name}`)];
+  const formatMetric = (value, label) => label === '平均功率' || label === 'NP' ? watts(value) : value;
   const selector = (label, pressed, callback, color) => el('button', {
     class: 'btn', 'aria-pressed': String(pressed), onclick: callback,
     style: color ? `--segment-color:${color}` : undefined,
@@ -332,7 +342,8 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
       return y?.some(Number.isFinite) ? [{
         h: key === 'power' || key === 'speed' ? 130 : 100, label: `${name} ${unit}`,
         yMin: ['power', 'speed', 'cad'].includes(key) ? 0 : undefined,
-        series: [{ y, name, color: tok(color), area: key === 'altitude', fmt: v => rounded(v, unit, key === 'speed' ? 1 : 0) }],
+        series: [{ y, name, color: tok(color), area: key === 'altitude',
+          fmt: key === 'power' ? watts : v => rounded(v, unit, key === 'speed' ? 1 : 0) }],
       }] : [];
     });
     const xAt = (t) => isTime ? t - xStart : interp(t, samples.t, distance) / 1000 - xStart;
@@ -360,7 +371,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
       return el('tr', { class: part === selected ? 'sel' : '' },
         el('td', {}, selector(part.name, part === selected, () => select(part, true), part.color)),
         ...values.map((value, i) => el('td', { class: 'n' },
-          value, labels[i] === 'NP' && shortNP ? '（短段）' : null)));
+          formatMetric(value, labels[i]), labels[i] === 'NP' && shortNP ? '（短段）' : null)));
     });
     table.replaceChildren(el('table', { class: 'segtable' },
       el('thead', {}, el('tr', {}, el('th', {}, '分段'), ...labels.map(label => el('th', { class: 'n' }, label)))),
@@ -385,10 +396,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     drawChart(cursor == null ? null : +range.value);
   }
 
-  function select(part, scroll = false) {
-    selected = part ?? whole;
-    updateTracks();
-    drawSelectors();
+  function drawMetrics() {
     const { values, shortNP } = readSegment(selected);
     const timeLabel = Number.isFinite(selected.device?.timer) ? '碼錶計時'
       : selected === whole || mode === 'terrain' || !active ? '移動時間' : '計時';
@@ -396,10 +404,17 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
       ...values.map((v, i) => {
         const label = labels[i];
         if (label === 'NP') return el('span', { title: '標準化功率（Normalized Power）' },
-          shortNP ? 'NP（短段） ' : 'NP ', el('b', {}, v));
+          shortNP ? 'NP（短段） ' : 'NP ', el('b', {}, watts(v)));
         return el('span', { title: label === '平均坡度' ? '起終點淨高差 ÷ 路線距離' : undefined },
-          `${i === 1 ? timeLabel : label} `, el('b', {}, v));
+          `${i === 1 ? timeLabel : label} `, el('b', {}, formatMetric(v, label)));
       }));
+  }
+
+  function select(part, scroll = false) {
+    selected = part ?? whole;
+    updateTracks();
+    drawSelectors();
+    drawMetrics();
     legend.replaceChildren(
       ...(mode === 'terrain' ? [el('span', {}, rounded(speedLo, 'km/h')),
         el('i', { class: 'ride-speed-ramp', style: `background:linear-gradient(90deg,${SPEED_RAMP_STOPS.join(',')})` }),

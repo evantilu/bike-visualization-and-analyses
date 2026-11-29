@@ -154,7 +154,7 @@ export function prepareRide(gpx, meta = {}) {
   }
   const ride = {
     id: meta.id ?? '', fileName: meta.fileName ?? '', name: gpx.name || meta.fileName || '',
-    start, format: gpx.format ?? 'GPX', session: gpx.session, laps: gpx.laps ?? [],
+    start, format: gpx.format ?? 'GPX', session: gpx.session, laps: gpx.laps ?? [], riderWeight: gpx.riderWeight,
     samples: {
       records, t: sampleTime, sensors, gpsSensors, maxGap: sampleGap(sampleTime),
       timerIntervals: gpx.timerIntervals?.map(([a, b]) => [(a - start) / 1000, (b - start) / 1000]),

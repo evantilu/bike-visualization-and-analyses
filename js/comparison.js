@@ -7,6 +7,7 @@ import { tok, rgba, el, fmtTime, fmtDate, fmtSigned, diffColor } from './theme.j
 import { interp, movingAvg, lastLE } from './util.js?v=2.0.7';
 import { buildPowerCompare } from './powerview.js?v=2.0.7';
 import { SENSORS, hasSensor } from './samples.js?v=2.0.7';
+import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.11';
 
 const day = (r) => fmtDate(r.start).slice(0, 10);
 
@@ -29,6 +30,14 @@ export function buildCompare(host, cmp, { swap = false, onSwap } = {}) {
   const costs = [...cmp.costs.R.map(c => ({ ...c, who: 'R' })), ...cmp.costs.O.map(c => ({ ...c, who: 'O' }))];
   const hasAdj = costs.length > 0;
   const who = (role) => role === blueRole ? `藍（${nameB}）` : `紅（${nameR}）`;
+  const weights = {};
+  for (const role of [redRole, blueRole]) {
+    if (!cmp.readings.power?.[role]?.some(Number.isFinite)) continue;
+    weights[role] = riderWeightControl(ride[role], () => {
+      drawSegmentRows();
+      chart.draw();
+    }, `${who(role)}騎士體重（kg）`);
+  }
   // excluded zones on the reference axis
   const excl = []; let prev = 0;
   for (const [a, b] of cmp.sections) { if (a > prev) excl.push([prev, a]); prev = b; }
@@ -79,7 +88,8 @@ export function buildCompare(host, cmp, { swap = false, onSwap } = {}) {
     const { name, unit } = SENSORS[key];
     const series = [[redRole, RED, '紅'], [blueRole, BLUE, '藍']].flatMap(([role, color, label]) => {
       const y = values[role];
-      return y?.some(Number.isFinite) ? [{ y, color, name: `${label} ${name}`, fmt: v => `${v.toFixed(0)} ${unit}` }] : [];
+      return y?.some(Number.isFinite) ? [{ y, color, name: `${label} ${name}`,
+        fmt: v => key === 'power' ? formatMeasuredPower(v, weights[role]?.kg) : `${v.toFixed(0)} ${unit}` }] : [];
     });
     return series.length ? [{ h: 105, label: unit, title: `實測${name}`, yMin: key === 'hr' ? undefined : 0, series }] : [];
   });
@@ -145,7 +155,10 @@ export function buildCompare(host, cmp, { swap = false, onSwap } = {}) {
       }
     }
     const coverage = total > 0 ? Math.round(observed / total * 100) : 0;
-    return observed > 0 ? `${Math.round(sum / observed)} ${SENSORS[key].unit}${coverage < 100 ? `（${coverage}%）` : ''}` : '—';
+    if (!(observed > 0)) return '—';
+    const mean = sum / observed;
+    const value = key === 'power' ? formatMeasuredPower(mean, weights[role]?.kg) : `${Math.round(mean)} ${SENSORS[key].unit}`;
+    return value + (coverage < 100 ? `（${coverage}%）` : '');
   };
 
   // ---- segment comparison
@@ -155,13 +168,19 @@ export function buildCompare(host, cmp, { swap = false, onSwap } = {}) {
     series: [{ name: '紅', color: RED, values: segs.map(s => (s.d1 - s.d0) / s.tr * 3.6) }, { name: '藍', color: BLUE, values: segs.map(s => (s.d1 - s.d0) / s.tb * 3.6) }],
     above: segs.map(s => ({ text: fmtSigned(s.dt, 0) + 's' })), yLabel: '平均速度 km/h' });
   if (sensorColumns.length) sSec.append(el('p', { class: 'note' }, '實測欄按可比路段內有讀值的時間加權。括號顯示可用資料占該段時間的比例。'));
-  sSec.append(el('div', { class: 'tablewrap' }, el('table', { class: 'segtable' },
-    el('thead', {}, el('tr', {}, ...['#', '類型', '範圍 km', '海拔 m', '坡度', '紅 用時', '藍 用時', '紅 km/h', '藍 km/h', '差', '累計', ...sensorColumns.map(c => c.title)].map((h, i) => el('th', { class: i > 1 ? 'n' : '' }, h)))),
-    el('tbody', {}, segs.map(s => el('tr', {}, el('td', {}, '#' + s.n), el('td', {}, s.cls.label), el('td', { class: 'n' }, `${(s.d0 / 1000).toFixed(2)}–${(s.d1 / 1000).toFixed(2)}`),
+  sSec.append(...Object.values(weights).map(weight => weight.element));
+  const segmentRows = el('tbody');
+  function drawSegmentRows() {
+    segmentRows.replaceChildren(...segs.map(s => el('tr', {}, el('td', {}, '#' + s.n), el('td', {}, s.cls.label), el('td', { class: 'n' }, `${(s.d0 / 1000).toFixed(2)}–${(s.d1 / 1000).toFixed(2)}`),
       el('td', { class: 'n' }, `${Math.round(s.z0)}→${Math.round(s.z1)}`), el('td', { class: 'n' }, `${s.grade >= 0 ? '+' : ''}${s.grade.toFixed(1)}%`),
       el('td', { class: 'n' }, fmtTime(s.tr)), el('td', { class: 'n' }, fmtTime(s.tb)), el('td', { class: 'n' }, ((s.d1 - s.d0) / s.tr * 3.6).toFixed(1)), el('td', { class: 'n' }, ((s.d1 - s.d0) / s.tb * 3.6).toFixed(1)),
       el('td', { class: s.dt < 0 ? 'n neg' : 'n pos' }, fmtSigned(s.dt, 0) + 's'), el('td', { class: 'n' }, fmtSigned(s.cum, 0) + 's'),
-      ...sensorColumns.map(column => el('td', { class: 'n' }, segmentSensor(s, column)))))))));
+      ...sensorColumns.map(column => el('td', { class: 'n' }, segmentSensor(s, column))))));
+  }
+  drawSegmentRows();
+  sSec.append(el('div', { class: 'tablewrap' }, el('table', { class: 'segtable' },
+    el('thead', {}, el('tr', {}, ...['#', '類型', '範圍 km', '海拔 m', '坡度', '紅 用時', '藍 用時', '紅 km/h', '藍 km/h', '差', '累計', ...sensorColumns.map(c => c.title)].map((h, i) => el('th', { class: i > 1 ? 'n' : '' }, h)))),
+    segmentRows)));
 
   // ---- grade bins
   const bins = cmp.bins.map(b => ({ ...b, vb: blueRole === 'R' ? b.vR : b.vO, vr: blueRole === 'R' ? b.vO : b.vR })).filter(b => b.dist > 0);
