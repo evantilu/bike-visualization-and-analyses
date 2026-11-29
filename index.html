@@ -33,10 +33,10 @@
         <legend>選擇歷史騎乘（可多選）</legend>
         <label class="history-sort">排序
           <select id="historySort">
+            <option value="start-desc" selected>騎乘日期（最新優先）</option>
+            <option value="start-asc">騎乘日期（最早優先）</option>
             <option value="name-desc">名稱（降冪）</option>
             <option value="name-asc">名稱（升冪）</option>
-            <option value="start-desc">騎乘日期（最新優先）</option>
-            <option value="start-asc">騎乘日期（最早優先）</option>
             <option value="distance-desc">距離（最遠優先）</option>
             <option value="distance-asc">距離（最近優先）</option>
             <option value="duration-desc">騎乘時長（最長優先）</option>
@@ -70,6 +70,6 @@
   </footer>
 </div>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/leaflet.min.js"></script>
-<script type="module" src="js/app.js?v=2.0.11"></script>
+<script type="module" src="js/app.js?v=2.0.12"></script>
 </body>
 </html>
