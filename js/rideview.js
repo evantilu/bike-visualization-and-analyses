@@ -1,6 +1,6 @@
 // Single-ride map, segment selector and synchronized raw-sample charts.
 import { observedWork, sampleExtrema } from './training-metrics.js?v=2.0.13';
-import { buildTrainingSections, loadTrainingThresholds } from './training-view.js?v=2.0.13';
+import { buildTrainingSections, loadTrainingThresholds } from './training-view.js?v=2.0.14';
 import { mountMapInset } from './map-inset.js?v=2.0.7';
 import { PanelChart } from './charts.js?v=2.0.7';
 import { makeMap, canvasOverlay, laneScreen, drawLane, kmMarkers, dot, badge, fitTo } from './maps.js?v=2.0.7';
@@ -8,7 +8,7 @@ import { SENSORS, activeSeconds, sensorMeans, hasSensor, normalizedPower } from 
 import { interp, lastLE } from './util.js?v=2.0.7';
 import { elevationGain, inWindows } from './ride.js?v=2.0.7';
 import { el, fmtTime, tok, speedColor, SPEED_RAMP_STOPS } from './theme.js?v=2.0.7';
-import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.11';
+import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.14';
 
 const LAP_COLORS = ['#086b91', '#ad451c', '#7750a4', '#127153', '#a22f68', '#786017', '#3c59ae', '#495f63'];
 const rounded = (v, unit, digits = 0) => Number.isFinite(v) ? `${v.toFixed(digits)} ${unit}` : '—';

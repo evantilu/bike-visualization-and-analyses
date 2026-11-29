@@ -177,8 +177,25 @@ export class PanelChart {
     }
     // x axis
     ctx.fillStyle = muted; ctx.font = `500 10.5px ${font}`; ctx.textAlign = 'center';
-    const st = niceStep(o.xMax, (w - 80) / 70);
-    for (let v = 0; v <= o.xMax + 1e-9; v += st) ctx.fillText(o.xTick ? o.xTick(v) : +v.toFixed(2) + (v + st > o.xMax ? ' km' : ''), this.xpx(v), this.height - 7);
+    if (o.xTicks) {
+      const ticks = [];
+      for (const { x: value, label } of o.xTicks) {
+        const half = ctx.measureText(label).width / 2;
+        const px = Math.max(half + 2, Math.min(w - half - 2, this.xpx(value)));
+        ticks.push({ px, label, left: px - half, right: px + half });
+      }
+      const last = ticks.pop();
+      let right = -Infinity;
+      for (const tick of ticks) {
+        if (tick.left < right + 10 || tick.right > last.left - 10) continue;
+        ctx.fillText(tick.label, tick.px, this.height - 7);
+        right = tick.right;
+      }
+      if (last) ctx.fillText(last.label, last.px, this.height - 7);
+    } else {
+      const st = niceStep(o.xMax, (w - 80) / 70);
+      for (let v = 0; v <= o.xMax + 1e-9; v += st) ctx.fillText(o.xTick ? o.xTick(v) : +v.toFixed(2) + (v + st > o.xMax ? ' km' : ''), this.xpx(v), this.height - 7);
+    }
     if (cursorX != null) {
       ctx.strokeStyle = rgba(ink, 0.55); ctx.lineWidth = 1;
       ctx.beginPath(); ctx.moveTo(cursorX, top0 - 4); ctx.lineTo(cursorX, bottom); ctx.stroke();

@@ -7,7 +7,7 @@ import { tok, rgba, el, fmtTime, fmtDate, fmtSigned, diffColor } from './theme.j
 import { interp, movingAvg, lastLE } from './util.js?v=2.0.7';
 import { buildPowerCompare } from './powerview.js?v=2.0.7';
 import { SENSORS, hasSensor } from './samples.js?v=2.0.7';
-import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.11';
+import { riderWeightControl, formatMeasuredPower } from './rider-weight.js?v=2.0.14';
 
 const day = (r) => fmtDate(r.start).slice(0, 10);
 

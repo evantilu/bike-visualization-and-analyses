@@ -1,6 +1,7 @@
 import { el } from './theme.js?v=2.0.7';
 
 const overrides = new WeakMap();
+const DEFAULT_RIDER_WEIGHT = 68.5;
 export const validRiderWeight = kg => Number.isFinite(kg) && kg > 0;
 
 export function riderWeightControl(ride, onChange, label = '騎士體重（kg）') {
@@ -9,19 +10,20 @@ export function riderWeightControl(ride, onChange, label = '騎士體重（kg）
   if (saved === undefined) {
     try { saved = Number(localStorage.getItem(key)); } catch { /* storage can be disabled */ }
   }
-  const fitWeight = validRiderWeight(ride.riderWeight) ? ride.riderWeight : undefined;
-  let kg = validRiderWeight(saved) ? saved : fitWeight;
+  const hasFitWeight = validRiderWeight(ride.riderWeight);
+  const baseWeight = hasFitWeight ? ride.riderWeight : DEFAULT_RIDER_WEIGHT;
+  let kg = validRiderWeight(saved) ? saved : baseWeight;
   const hint = el('span', { class: 'note' });
   const input = el('input', { type: 'number', inputmode: 'decimal', min: 0, step: 'any',
-    value: validRiderWeight(saved) ? saved : '', placeholder: fitWeight ?? '未填' });
+    value: kg });
   const updateHint = () => {
-    hint.textContent = !kg ? '填入體重即可顯示 W/kg'
-      : `以 ${kg} kg 計算（${input.value ? '手動設定' : 'FIT'}）`;
+    const source = validRiderWeight(saved) ? '手動設定' : hasFitWeight ? 'FIT' : '預設';
+    hint.textContent = `以 ${kg} kg 計算（${source}）`;
   };
   input.addEventListener('change', () => {
     const entered = input.valueAsNumber;
     if (input.validity.badInput || (input.value && !validRiderWeight(entered))) {
-      input.value = validRiderWeight(saved) ? saved : '';
+      input.value = kg;
       return;
     }
     saved = validRiderWeight(entered) ? entered : null;
@@ -30,7 +32,8 @@ export function riderWeightControl(ride, onChange, label = '騎士體重（kg）
       if (saved) localStorage.setItem(key, String(saved));
       else localStorage.removeItem(key);
     } catch { /* storage can be disabled */ }
-    kg = saved ?? fitWeight;
+    kg = saved ?? baseWeight;
+    input.value = kg;
     updateHint();
     onChange();
   });
