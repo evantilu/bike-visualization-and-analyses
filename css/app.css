@@ -253,3 +253,23 @@ label.chk{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--i
   .ride-explorer>.ride-controls{display:none}
 }
 .ride-explorer .segtable tr.sel{background:var(--soft)}
+
+/* Segment details and training breakdown */
+.lap-table-title{margin:0;font-size:15px}
+.lap-table{max-width:100%;min-width:0;overflow-x:auto;overscroll-behavior-inline:contain}
+.lap-table table{width:max-content;min-width:100%}
+.lap-table tr>th:first-child{position:sticky;left:0;z-index:1;background:var(--surface);box-shadow:1px 0 var(--line)}
+.lap-table tr.sel>th:first-child{background:var(--soft)}
+.lap-table:focus-visible{outline:2px solid var(--focus);outline-offset:2px}
+.custom-range-controls:not([hidden]),.training-inputs{display:flex;align-items:center;gap:8px 14px;flex-wrap:wrap}
+.custom-range-controls label,.training-inputs label{display:inline-flex;align-items:center;gap:6px}
+.custom-range-controls input,.training-inputs input{width:7em;padding:4px 6px;font:inherit;color:var(--ink);background:var(--surface);border:1px solid var(--line);border-radius:6px}
+.ride-plot.range-selecting canvas{cursor:crosshair;touch-action:none}
+.training-zones{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:10px}
+.zone-card{padding:10px 12px}
+.zone-card h3{margin:0 0 8px}
+.zone-row{display:grid;grid-template-columns:2.7em 6.5em minmax(20px,1fr) minmax(5em,auto);gap:7px;align-items:center;padding:4px 0;font-variant-numeric:tabular-nums}
+.zone-track{height:7px;border-radius:8px;background:var(--soft);overflow:hidden}
+.zone-track i{height:100%;display:block;background:var(--blue)}
+.zone-value{text-align:right;white-space:nowrap}
+.zone-value small{display:inline-block;min-width:3.6em;margin-left:5px;color:var(--muted)}

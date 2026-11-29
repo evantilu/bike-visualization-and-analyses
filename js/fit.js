@@ -12,6 +12,9 @@ function summary(m) {
     speed: speed(m.enhanced_avg_speed ?? m.avg_speed),
     maxSpeed: speed(m.enhanced_max_speed ?? m.max_speed), ascent: m.total_ascent,
     power: m.avg_power, normalizedPower: m.normalized_power, hr: m.avg_heart_rate, cad: m.avg_cadence,
+    maxPower: m.max_power, maxHR: m.max_heart_rate, minHR: m.min_heart_rate, maxCad: m.max_cadence,
+    avgTemp: m.avg_temperature, maxTemp: m.max_temperature, descent: m.total_descent,
+    calories: m.total_calories, work: m.total_work, intensity: m.intensity_factor, tss: m.training_stress_score,
   };
 }
 

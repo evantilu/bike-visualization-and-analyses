@@ -1,6 +1,6 @@
 # 騎乘分析 2.0
 
-**[開啟騎乘分析](https://evantilu.github.io/bike-visualization-and-analyses/?v=2.0.12)** · **[下載示範 FIT](https://evantilu.github.io/bike-visualization-and-analyses/docs/demo/sample-ride.fit)**
+**[開啟騎乘分析](https://evantilu.github.io/bike-visualization-and-analyses/?v=2.0.13)** · **[下載示範 FIT](https://evantilu.github.io/bike-visualization-and-analyses/docs/demo/sample-ride.fit)**
 
 匯入碼錶的 **FIT** 或 Strava 的 **GPX**，在同一畫面對照路線、速度、功率和心率。可以查看單趟的 Lap，也可以把兩趟騎乘沿同一路線對齊，找出在哪裡拉開差距。活動檔在瀏覽器內分析，無需登入。
 
@@ -29,6 +29,14 @@
 <img src="docs/images/33_live_mobile.jpg" width="390" alt="窄螢幕顯示 Lap 2，路線地圖位於實測曲線上方">
 
 </details>
+
+- **手動框選**。按「框選區間」後在曲線上拖曳，或輸入起訖秒數。地圖聚焦在該區間，上方摘要與下方分析同步更新。
+- **詳細分段數據**。橫向捲動可查看全程、Lap 和自訂區間的峰值、能量、IF 和 TSS。FIT 摘要有提供的欄位優先採用。IF 和 TSS 缺少 FIT 值時由設定的 FTP、NP 和計時推算，卡路里僅顯示原檔數值。
+
+## 訓練數據
+
+- **最佳功率曲線**。呈現所選區間內各持續時間的最高平均功率，跨暫停或大幅缺測的區間不計。點選常用時長可回到地圖查看最佳區段。
+- **功率與心率區間**。分別使用 Coggan 的 FTP 功率區間 Z1–Z6與 Friel 的單車 LTHR 心率區間。閾值存在目前瀏覽器。各區間的時間和百分比以有讀值的有效時間計算。
 
 ## 浮動局部地圖
 

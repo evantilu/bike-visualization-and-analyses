@@ -1,4 +1,6 @@
 // Single-ride map, segment selector and synchronized raw-sample charts.
+import { observedWork, sampleExtrema } from './training-metrics.js?v=2.0.13';
+import { buildTrainingSections, loadTrainingThresholds } from './training-view.js?v=2.0.13';
 import { mountMapInset } from './map-inset.js?v=2.0.7';
 import { PanelChart } from './charts.js?v=2.0.7';
 import { makeMap, canvasOverlay, laneScreen, drawLane, kmMarkers, dot, badge, fitTo } from './maps.js?v=2.0.7';
@@ -68,7 +70,8 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     chart?.draw();
   }) : null;
   const watts = value => formatMeasuredPower(value, weight?.kg);
-  const segmentMetrics = new Map();
+  const segmentMetrics = new WeakMap();
+  const thresholds = loadTrainingThresholds();
   const readSegment = (part) => {
     if (segmentMetrics.has(part)) return segmentMetrics.get(part);
     const measured = sensorMeans(samples, part.a, part.b, active);
@@ -78,21 +81,18 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     const timer = part.timer ?? (active ? active(part.a, part.b)
       : interp(part.b, trackTime, ride.mt) - interp(part.a, trackTime, ride.mt));
     const avgSpeed = part.device?.speed ?? (timer > 0 ? length / timer * 3.6 : undefined);
-    let grade, ascent = part.device?.ascent;
+    let grade, descent = part.device?.descent, ascent = part.device?.ascent;
     if (hasAltitude && routeEnd > routeStart) {
       const from = interp(routeStart, G.d, G.eleC), to = interp(routeEnd, G.d, G.eleC);
       grade = (to - from) / (routeEnd - routeStart) * 100;
-      if (ascent == null) {
-        if (part === whole) {
-          ascent = ride.gain;
-        } else {
-          const middle = G.eleC.subarray(lastLE(G.d, routeStart) + 1, lastLE(G.d, routeEnd) + 1);
-          const profile = new Float64Array(middle.length + 2);
-          profile[0] = from;
-          profile.set(middle, 1);
-          profile[profile.length - 1] = to;
-          ascent = elevationGain(profile, 0.5);
-        }
+      if (ascent == null || descent == null) {
+        const middle = G.eleC.subarray(lastLE(G.d, routeStart) + 1, lastLE(G.d, routeEnd) + 1);
+        const profile = new Float64Array(middle.length + 2);
+        profile[0] = from;
+        profile.set(middle, 1);
+        profile[profile.length - 1] = to;
+        ascent ??= part === whole ? ride.gain : elevationGain(profile, 0.5);
+        descent ??= elevationGain(profile.map(value => -value), 0.5);
       }
     }
     const np = showNP ? part.device?.normalizedPower ?? normalizedPower(samples, part.a, part.b) : undefined;
@@ -105,7 +105,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
       ...(showNP ? [np] : []),
       ...sensorKeys.filter(key => key !== 'power').map(key => rounded(part.device?.[key] ?? measured[key], SENSORS[key].unit)),
     ];
-    const metrics = { values, shortNP: Number.isFinite(np) && timer < 600 };
+    const metrics = { values, timer, np, averagePower, descent, averageTemperature: measured.temp, shortNP: Number.isFinite(np) && timer < 600 };
     segmentMetrics.set(part, metrics);
     return metrics;
   };
@@ -151,25 +151,34 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     reading.append(el('div', {}, el('span', {}, label), value));
     return value;
   });
-  const table = el('div', { class: 'tablewrap' });
+  const table = el('div', { class: 'tablewrap lap-table', tabindex: '0', role: 'region', 'aria-label': '詳細分段數據，可水平捲動' });
+  const customToggle = el('button', { type: 'button', class: 'btn', 'aria-expanded': 'false' }, '框選區間');
+  const customStart = el('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal' });
+  const customEnd = el('input', { type: 'number', min: 0, step: 'any', inputmode: 'decimal' });
+  const customStatus = el('span', { class: 'note', role: 'status' });
+  const customControls = el('div', { class: 'custom-range-controls noprint', hidden: true },
+    el('label', {}, '起點（秒）', customStart), el('label', {}, '終點（秒）', customEnd),
+    el('button', { type: 'button', class: 'btn', onclick: () => selectCustom(customStart.valueAsNumber, customEnd.valueAsNumber) }, '套用區間'),
+    customStatus);
   sec.append(
     el('div', { class: 'ride-toolbar noprint' }, modeBar, axisBar,
       hasTemperature ? el('label', { class: 'chk ride-temperature' }, temperature, '溫度曲線') : null,
-      el('label', { class: 'chk' }, detailToggle, '局部地圖')),
-    lapBar, weight?.element, metricBar,
+      el('label', { class: 'chk' }, detailToggle, '局部地圖'), customToggle),
+    lapBar, weight?.element, metricBar, customControls,
     el('div', { class: 'ride-stage' },
       el('div', { class: 'ride-map-pane' }, mapGroup,
         el('div', { class: 'ride-map-meta' }, legend,
           el('button', { class: 'btn noprint', onclick: fitSelected }, '重設地圖'))),
       el('div', { class: 'ride-chart-pane' }, chartEl,
         el('div', { class: 'ride-scrubber noprint' }, range), reading)),
-    table);
+    el('h3', { class: 'lap-table-title' }, '詳細分段數據'), table);
   host.append(sec);
 
   const map = makeMap(mapEl);
   let mode = laps.length ? 'lap' : 'terrain';
   let axis = mode === 'lap' ? 'time' : 'distance';
-  let selected = whole, cursor = null, chart;
+  let selected = whole, cursor = null, chart, custom, drag;
+  let selectionMode = false;
   const parts = () => mode === 'lap' ? laps : hills;
   const labels = ['距離', '計時', '經過', '平均時速', '平均坡度', '累計爬升',
     ...(sensorKeys.includes('power') ? ['平均功率'] : []), ...(showNP ? ['NP'] : []),
@@ -310,7 +319,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     showSample(null);
     const a = Math.max(0, lastLE(samples.t, selected.a - 0.0001) + 1);
     // The FIT timestamp at a lap boundary belongs to the next lap.
-    const end = selected === whole || selected === laps.at(-1) ? selected.b : selected.b - 0.0001;
+    const end = selected === whole || selected === custom || selected === laps.at(-1) ? selected.b : selected.b - 0.0001;
     const b = lastLE(samples.t, end) + 1;
     range.min = a; range.max = Math.max(a, b - 1); range.value = a; range.disabled = b - a < 2;
     range.removeAttribute('aria-valuetext');
@@ -364,17 +373,58 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     chart.draw();
   }
 
+  const detailCache = new WeakMap();
+  const extraLabels = ['最高時速', '最大功率', '最高心率', '最低心率', '最高踏頻', '平均溫度', '最高溫度',
+    '累計下降', '卡路里', '機械功', 'VI', 'IF', 'TSS'];
+  function readDetails(part) {
+    if (detailCache.has(part)) return detailCache.get(part);
+    const includeEnd = part === whole || part === custom || part === laps.at(-1);
+    const extrema = data => sampleExtrema(samples.t, data, part.a, part.b, includeEnd, active);
+    const device = part.device ?? {};
+    const powerPeak = device.maxPower ?? extrema(samples.sensors.power).max;
+    const hr = extrema(samples.sensors.hr);
+    const temperature = extrema(samples.sensors.temp);
+    const work = device.work ?? observedWork(samples, part.a, part.b);
+    const details = {
+      values: [
+        rounded(device.maxSpeed ?? extrema(speed).max, 'km/h', 1),
+        powerPeak,
+        rounded(device.maxHR ?? hr.max, 'bpm'),
+        rounded(device.minHR ?? hr.min, 'bpm'),
+        rounded(device.maxCad ?? extrema(samples.sensors.cad).max, 'rpm'),
+        rounded(device.avgTemp ?? readSegment(part).averageTemperature, '°C', 1),
+        rounded(device.maxTemp ?? temperature.max, '°C'),
+        rounded(readSegment(part).descent, 'm'), rounded(device.calories, 'kcal'), rounded(work / 1000, 'kJ', 1),
+      ],
+    };
+    detailCache.set(part, details);
+    return details;
+  }
+
   function drawTable() {
-    if (mode !== 'lap') { table.replaceChildren(); return; }
-    const body = laps.map(part => {
-      const { values, shortNP } = readSegment(part);
+    const partsToShow = [whole, ...(laps.length ? laps : hills), ...(custom ? [custom] : [])];
+    const body = partsToShow.map(part => {
+      const { values, shortNP, timer, np, averagePower } = readSegment(part);
+      const { values: details } = readDetails(part);
+      const vi = averagePower > 0 ? np / averagePower : NaN;
+      const ifValue = part.device?.intensity ?? (thresholds.ftp > 0 ? np / thresholds.ftp : NaN);
+      const tss = part.device?.tss ?? (timer > 0 ? timer / 36 * ifValue ** 2 : NaN);
+      const decimal = (value, digits) => Number.isFinite(value) ? value.toFixed(digits) : '—';
+      const choose = () => {
+        if (laps.includes(part)) mode = 'lap';
+        else if (hills.includes(part)) mode = 'terrain';
+        select(part, true);
+      };
       return el('tr', { class: part === selected ? 'sel' : '' },
-        el('td', {}, selector(part.name, part === selected, () => select(part, true), part.color)),
+        el('th', { scope: 'row' }, selector(part.name, part === selected, choose, part.color)),
         ...values.map((value, i) => el('td', { class: 'n' },
-          formatMetric(value, labels[i]), labels[i] === 'NP' && shortNP ? '（短段）' : null)));
+          formatMetric(value, labels[i]), labels[i] === 'NP' && shortNP ? '（短段）' : null)),
+        ...details.map((value, i) => el('td', { class: 'n' }, i === 1 ? watts(value) : value)),
+        ...[decimal(vi, 2), decimal(ifValue, 2), decimal(tss, 1)].map(value => el('td', { class: 'n' }, value)));
     });
     table.replaceChildren(el('table', { class: 'segtable' },
-      el('thead', {}, el('tr', {}, el('th', {}, '分段'), ...labels.map(label => el('th', { class: 'n' }, label)))),
+      el('thead', {}, el('tr', {}, el('th', { scope: 'col' }, '分段'), ...[...labels, ...extraLabels].map(label =>
+        el('th', { class: 'n', scope: 'col' }, label)))),
       el('tbody', {}, ...body)));
   }
 
@@ -382,7 +432,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     modeBar.replaceChildren(...(laps.length ? [selector('碼錶 Lap', mode === 'lap', () => changeMode('lap'))] : []),
       selector('地形分段', mode === 'terrain', () => changeMode('terrain')));
     const scrollLeft = lapBar.scrollLeft;
-    lapBar.replaceChildren(...[whole, ...parts()].map(part =>
+    lapBar.replaceChildren(...[whole, ...parts(), ...(custom ? [custom] : [])].map(part =>
       selector(part.name, selected === part, () => select(part), part.color)));
     lapBar.scrollLeft = scrollLeft;
     axisBar.replaceChildren(selector('時間軸', axis === 'time', () => changeAxis('time')),
@@ -415,6 +465,8 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     updateTracks();
     drawSelectors();
     drawMetrics();
+    customStart.value = selected.a;
+    customEnd.value = selected.b;
     legend.replaceChildren(
       ...(mode === 'terrain' ? [el('span', {}, rounded(speedLo, 'km/h')),
         el('i', { class: 'ride-speed-ramp', style: `background:linear-gradient(90deg,${SPEED_RAMP_STOPS.join(',')})` }),
@@ -426,6 +478,7 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     inset.refresh();
     drawChart();
     drawTable();
+    training.update(selected);
     if (scroll) sec.scrollIntoView({ block: 'start' });
   }
 
@@ -492,11 +545,73 @@ export function buildRideExplorer(host, ride, terrain, { vlo, vhi, clsColor }) {
     chart.draw();
     showSample(i);
   });
+  function setSelectionMode(enabled) {
+    selectionMode = enabled;
+    customToggle.setAttribute('aria-expanded', String(enabled));
+    customControls.hidden = !enabled;
+    chartEl.classList.toggle('range-selecting', enabled);
+    customStatus.textContent = enabled ? '拖曳曲線選取範圍，或輸入起訖時間。' : '';
+  }
+
+  function selectCustom(a, b, scroll = false) {
+    if (!Number.isFinite(a) || !Number.isFinite(b) || a < 0 || b > whole.b || b <= a) {
+      setSelectionMode(true);
+      customStatus.textContent = `請在 0–${fmtTime(whole.b)} 內輸入有效的起訖秒數。`;
+      return;
+    }
+    const selectedDistance = hasDeviceDistance
+      ? interp(b, samples.t, distance) - interp(a, samples.t, distance) : undefined;
+    custom = { name: '自訂區間', a, b, distance: selectedDistance };
+    setSelectionMode(false);
+    select(custom, scroll);
+  }
+
+  customToggle.addEventListener('click', () => setSelectionMode(!selectionMode));
+  function chartPosition(event) {
+    const bounds = chart.cv.getBoundingClientRect();
+    const plot = Math.max(1, chart.w - chart.padL - chart.padR);
+    return Math.min(chart.o.xMax, Math.max(0, (event.clientX - bounds.left - chart.padL) / plot * chart.o.xMax));
+  }
+  function timeAtChartPosition(x, earlier) {
+    const points = chart.o.x;
+    const lower = Math.max(0, lastLE(points, x)), next = Math.min(lower + 1, points.length - 1);
+    const nearest = Math.abs(points[lower] - x) < Math.abs(points[next] - x) ? lower : next;
+    if (x <= points[0] && earlier) return selected.a;
+    if (x >= points.at(-1) && !earlier) return selected.b;
+    return samples.t[+range.min + nearest];
+  }
+  chartEl.addEventListener('pointerdown', event => {
+    if (!selectionMode || !chart || range.disabled || event.target !== chart.cv || event.button !== 0) return;
+    if (drag) return;
+    event.preventDefault();
+    drag = { pointer: event.pointerId, x: chartPosition(event) };
+    chartEl.setPointerCapture(event.pointerId);
+  });
+  chartEl.addEventListener('pointermove', event => {
+    if (drag?.pointer !== event.pointerId || !chart) return;
+    chart.o.shades = [[Math.min(drag.x, chartPosition(event)), Math.max(drag.x, chartPosition(event))]];
+    chart.draw();
+  });
+  function finishDrag(event) {
+    if (drag?.pointer !== event.pointerId || !chart) return;
+    const startX = drag.x, endX = chartPosition(event);
+    drag = null;
+    chart.o.shades = [];
+    if (event.type === 'pointerup' && Math.abs(chart.xpx(startX) - chart.xpx(endX)) >= 3) {
+      selectCustom(timeAtChartPosition(Math.min(startX, endX), true), timeAtChartPosition(Math.max(startX, endX), false));
+    } else {
+      chart.draw();
+    }
+  }
+  for (const event of ['pointerup', 'pointercancel', 'lostpointercapture']) chartEl.addEventListener(event, finishDrag);
+  const training = buildTrainingSections(host, ride, thresholds, drawTable,
+    effort => selectCustom(effort.start, Math.min(whole.b, effort.start + effort.duration), true));
   select(whole);
   return {
     selectTerrain: (i) => { mode = 'terrain'; select(hills[i], true); },
     destroy: () => {
       mapObserver.disconnect();
+      training.destroy();
       inset.destroy();
       if (detailFrame != null) cancelAnimationFrame(detailFrame);
       chart?.destroy();

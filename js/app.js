@@ -2,7 +2,7 @@
 import { parseGPX } from './gpx.js?v=2.0.7';
 import { prepareRide } from './ride.js?v=2.0.11';
 import { compareRides } from './compare.js?v=2.0.7';
-import { buildSingle } from './single.js?v=2.0.11';
+import { buildSingle } from './single.js?v=2.0.13';
 import { buildCompare } from './comparison.js?v=2.0.11';
 import { fmtTime, fmtDate, el } from './theme.js?v=2.0.7';
 import { interp } from './util.js?v=2.0.7';
@@ -120,7 +120,7 @@ function historyFile(input) {
 
 async function readRideSource(file) {
   if (/\.fit$/i.test(file.name)) {
-    const { parseFIT } = await import('./fit.js?v=2.0.11');
+    const { parseFIT } = await import('./fit.js?v=2.0.13');
     return parseFIT(await file.arrayBuffer());
   }
   if (/\.gpx$/i.test(file.name)) return parseGPX(await file.text());
